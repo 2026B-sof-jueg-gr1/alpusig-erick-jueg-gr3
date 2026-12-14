@@ -1,5 +1,7 @@
 import { WIDTH, HEIGHT, GROUND_Y, SPARTA_COLORS, GORGE_COLORS } from "../config/constants.js";
 import { GORGE_LAYOUT } from "../config/gorgeLayout.js";
+import { GORGE_PARALLAX_LAYERS } from "../config/parallaxConfig.js";
+import { ParallaxBackground } from "../ui/ParallaxBackground.js";
 import { CINEMATIC_PORTRAITS } from "../config/cinematicConfig.js";
 import { SpartanPlayer, SPARTAN_STATES } from "../entities/SpartanPlayer.js";
 import { ArgosEnemyManager } from "../entities/ArgosEnemyManager.js";
@@ -196,15 +198,9 @@ export class Escena2Scene extends Phaser.Scene {
   // ==========================================================================
 
   buildGorgeParallaxAndRain() {
-    const sky = this.add.graphics().setScrollFactor(0).setDepth(0);
-    sky.fillGradientStyle(
-      GORGE_COLORS.skyTop,
-      GORGE_COLORS.skyTop,
-      GORGE_COLORS.skyHorizon,
-      GORGE_COLORS.skyHorizon,
-      1
-    );
-    sky.fillRect(0, 0, WIDTH, HEIGHT);
+    // Sustituye el cielo y los riscos procedurales por tres franjas recortadas
+    // de `Escena2.jpeg` con velocidades distintas de desplazamiento.
+    this.parallax = new ParallaxBackground(this, GORGE_PARALLAX_LAYERS, this.worldWidth);
 
     // Relámpago atmosférico lejano
     this.lightningFlash = this.add.rectangle(WIDTH / 2, HEIGHT / 2, WIDTH, HEIGHT, 0xdbeafe, 0)
@@ -221,20 +217,6 @@ export class Escena2Scene extends Phaser.Scene {
         }
       }
     });
-
-    // Capa lejana: Paredes escarpadas del desfiladero
-    const farCliffs = this.add.graphics().setScrollFactor(0.18).setDepth(2);
-    farCliffs.fillStyle(GORGE_COLORS.cliffFar, 0.95);
-    for (let cx = -80; cx < 2200; cx += 280) {
-      farCliffs.fillTriangle(cx, GROUND_Y, cx + 140, 110 + (cx % 70), cx + 320, GROUND_Y);
-    }
-
-    // Capa media: Riscos oscuros y columnas de humo
-    const midCliffs = this.add.graphics().setScrollFactor(0.38).setDepth(4);
-    midCliffs.fillStyle(GORGE_COLORS.cliffMid, 0.95);
-    for (let mx = -60; mx < 2600; mx += 340) {
-      midCliffs.fillTriangle(mx, GROUND_Y, mx + 170, 220 + (mx % 60), mx + 360, GROUND_Y);
-    }
 
     // Lluvia intensa diagonal fija en viewport + ceniza flotante
     this.rainEmitter = this.add.particles(0, 0, "rain_drop", {
@@ -264,10 +246,7 @@ export class Escena2Scene extends Phaser.Scene {
   buildMuddyGroundAndDebris() {
     this.groundColliders = this.physics.add.staticGroup();
 
-    for (let gx = 0; gx < this.worldWidth; gx += 512) {
-      this.add.image(gx + 256, GROUND_Y + 46, "gorge_mud_ground").setDepth(10);
-    }
-
+    // El barro visible lo aporta la capa `gorge_near` del parallax.
     const physicsFloor = this.add.rectangle(
       this.worldWidth / 2,
       GROUND_Y + 50,

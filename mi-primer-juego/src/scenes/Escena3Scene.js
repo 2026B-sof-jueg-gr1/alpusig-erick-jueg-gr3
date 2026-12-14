@@ -1,5 +1,7 @@
 import { WIDTH, HEIGHT, GROUND_Y, SPARTA_COLORS, ASHES_COLORS } from "../config/constants.js";
 import { VILLAGE_LAYOUT } from "../config/villageLayout.js";
+import { ASHES_PARALLAX_LAYERS } from "../config/parallaxConfig.js";
+import { ParallaxBackground } from "../ui/ParallaxBackground.js";
 import { CINEMATIC_PORTRAITS } from "../config/cinematicConfig.js";
 import { SpartanPlayer, SPARTAN_STATES } from "../entities/SpartanPlayer.js";
 import { AudioManager } from "../managers/AudioManager.js";
@@ -107,53 +109,20 @@ export class Escena3Scene extends Phaser.Scene {
   // ==========================================================================
 
   buildTwilightAndSmokeParallax() {
-    const sky = this.add.graphics().setScrollFactor(0).setDepth(0);
-    sky.fillGradientStyle(
-      ASHES_COLORS.twilightTop,
-      ASHES_COLORS.twilightTop,
-      ASHES_COLORS.twilightHorizon,
-      ASHES_COLORS.twilightHorizon,
-      1
-    );
-    sky.fillRect(0, 0, WIDTH, HEIGHT);
+    // Sustituye el cielo, la columna de humo y las colinas procedurales por
+    // tres franjas recortadas de `Escena3.jpeg` con velocidades distintas.
+    this.parallax = new ParallaxBackground(this, ASHES_PARALLAX_LAYERS, this.worldWidth);
 
-    // Resplandor moribundo del ocaso al oeste
+    // Resplandor moribundo del ocaso al oeste, sobre la capa lejana
     this.add.circle(WIDTH * 0.16, HEIGHT * 0.44, 150, ASHES_COLORS.emberOrange, 0.14)
       .setScrollFactor(0.02)
       .setDepth(1);
-
-    // Densa columna de humo negro elevándose desde la zona de casas en parallax
-    const farSmokePlume = this.add.graphics().setScrollFactor(0.14).setDepth(2);
-    farSmokePlume.fillStyle(ASHES_COLORS.smokeDark, 0.68);
-    farSmokePlume.fillEllipse(210, 290, 220, 420);
-    farSmokePlume.fillEllipse(255, 160, 280, 260);
-    farSmokePlume.fillEllipse(320, 60, 340, 190);
-    farSmokePlume.fillEllipse(510, 240, 170, 320);
-
-    // Montañas oscurecidas por el humo
-    const farMountains = this.add.graphics().setScrollFactor(0.16).setDepth(3);
-    farMountains.fillStyle(0x211214, 0.9);
-    for (let mx = -100; mx < 2200; mx += 360) {
-      farMountains.fillTriangle(mx, GROUND_Y, mx + 200, 210 + (mx % 90), mx + 420, GROUND_Y);
-    }
-
-    // Colinas medias sombrías con reflejo tenue del incendio
-    const midHills = this.add.graphics().setScrollFactor(0.35).setDepth(4);
-    midHills.fillStyle(0x2b1715, 0.95);
-    for (let hx = -120; hx < 2600; hx += 320) {
-      midHills.fillEllipse(hx + 160, GROUND_Y + 20, 420, 210);
-    }
   }
 
   buildBurnedVillageWorld() {
     this.groundColliders = this.physics.add.staticGroup();
 
-    for (let gx = 0; gx < this.worldWidth; gx += 512) {
-      const isPlaza = gx >= VILLAGE_LAYOUT.plaza.startX - 180;
-      const texKey = isPlaza ? "plaza_ground_burned" : "spartan_ground_burned";
-      this.add.image(gx + 256, GROUND_Y + 46, texKey).setDepth(10);
-    }
-
+    // El suelo calcinado visible lo aporta la capa `ashes_near` del parallax.
     const physicsFloor = this.add.rectangle(
       this.worldWidth / 2,
       GROUND_Y + 50,

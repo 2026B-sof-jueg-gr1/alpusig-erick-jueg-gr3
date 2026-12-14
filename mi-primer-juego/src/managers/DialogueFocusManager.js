@@ -1,13 +1,17 @@
 import { WIDTH } from "../config/constants.js";
+import { NARRATIVE_TIMING } from "../config/narrativeTiming.js";
 
 /**
- * Foco narrativo para los diálogos nuevos de la Escena 2.
+ * Foco narrativo para los diálogos que requieren detener al jugador.
  *
- * Mientras se muestra una viñeta el mundo queda detenido (la escena deja de
- * actualizar jugador, enemigos, flechas y progresión) y la cámara se desplaza
- * apenas unos píxeles, como una transición de arma de GTA V: se lee con calma
- * sin perder el hilo del combate. La interfaz sigue en tiempo real para que el
- * texto no se alargue, y `ENTER` aborta el foco y devuelve el control.
+ * Mientras se muestra una viñeta las callbacks de congelación del escenario
+ * dejan al jugador quieto y la cámara, por defecto, se desplaza apenas unos
+ * píxeles (estilo GTA V). La interfaz sigue en tiempo real para que el texto
+ * no se alargue y `ENTER` aborta el foco devolviendo el control.
+ *
+ * La Escena 1 reutiliza el gestor con `drift: false` y `showLabel: false`:
+ * necesita la pausa y el salto con ENTER, pero no el rótulo de combate ni el
+ * vaivén de cámara durante la entrega de la lanza y el escudo.
  */
 export class DialogueFocusManager {
   constructor(scene, narrative, { player = null, onFreeze = null, onResume = null } = {}) {
@@ -50,7 +54,7 @@ export class DialogueFocusManager {
       return;
     }
 
-    const { resumeFollow = null } = options;
+    const { resumeFollow = null, drift = true, showLabel = true } = options;
     this.active = true;
     this.aborted = false;
     this.onFreeze?.();
@@ -65,15 +69,17 @@ export class DialogueFocusManager {
     cam.stopFollow();
 
     // Deriva lentísima de cámara: se nota el "tiempo detenido" sin perder el encuadre.
-    this.driftTween = this.scene.tweens.add({
-      targets: cam,
-      scrollX: cam.scrollX - 24,
-      duration: 3200,
-      yoyo: true,
-      repeat: -1,
-      ease: "Sine.easeInOut"
-    });
-    this.label.setVisible(true);
+    if (drift) {
+      this.driftTween = this.scene.tweens.add({
+        targets: cam,
+        scrollX: cam.scrollX - 24,
+        duration: 3200,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.easeInOut"
+      });
+    }
+    if (showLabel) this.label.setVisible(true);
 
     try {
       for (const step of steps) {
@@ -82,6 +88,11 @@ export class DialogueFocusManager {
           await this.narrative.showVignette(step);
         } else if (step.type === "bubble") {
           await this.narrative.showBubble(step.target, step.text, step);
+        }
+
+        const gap = step.delayAfter ?? NARRATIVE_TIMING.beatGap;
+        if (gap > 0 && !this.aborted && this.scene.sys.isActive()) {
+          await new Promise((resolve) => this.scene.time.delayedCall(gap, resolve));
         }
       }
     } finally {

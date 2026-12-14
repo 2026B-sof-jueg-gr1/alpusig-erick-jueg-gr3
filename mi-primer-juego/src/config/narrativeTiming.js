@@ -27,11 +27,15 @@ export const NARRATIVE_TIMING = {
   banner: 3400,
   /** Tras este tiempo se sugiere al jugador que puede avanzar con ENTER. */
   skipHintDelay: 1200,
+  /** Pausa breve entre viñetas o bocadillos consecutivos del mismo beat. */
+  beatGap: 220,
   /** Cálculo de duración de viñetas y bocadillos según longitud del texto. */
   reading: {
     msPerWord: 280,
     min: 5000,
-    max: 9000
+    max: 9000,
+    /** Los bocadillos del mundo se leen más rápido: son frases cortas. */
+    bubble: { msPerWord: 230, min: 3200, max: 5600 }
   }
 };
 

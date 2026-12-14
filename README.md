@@ -72,8 +72,12 @@ No es un plataformas con texto encima, ni una novela gráfica con un botón de *
 | `E` (cerca de un personaje) | Hablar con familiares y vecinos (objetivo opcional) |
 | `E` / acercarse | Hablar con el General (en la plaza) |
 | `J` | Postura marcial (una vez armado) |
-| `ENTER` | Avanzar una cinemática cuando ya la leíste |
+| `ENTER` | Avanzar una cinemática o saltar el diálogo del hogar cuando ya lo leíste |
 | `P` | Pausa |
+
+Durante la entrega de la lanza y el escudo el soldado se queda quieto mientras habla su familia;
+la ilustración del hito aparece solo cuando vuelves a caminar. Los bocadillos desaparecen si su
+interlocutor sale de pantalla, para que ningún diálogo te persiga por el pueblo.
 
 **Escena 2 — combate con Dory y Hoplón**
 
@@ -163,19 +167,24 @@ python -m http.server 8000
 El arte fuente **no se publica**: vive en `art-source/` y de ahí se generan los recursos optimizados que sí carga el juego.
 
 ```bash
-python tools/prepare_cinematics.py              # plates + retratos + hojas de sprites
+python tools/prepare_cinematics.py              # plates + retratos + hojas de sprites + fondos
 python tools/prepare_cinematics.py --only plates
 python tools/prepare_cinematics.py --only portraits
 python tools/prepare_cinematics.py --only gifs
+python tools/prepare_cinematics.py --only backgrounds  # fondos de las 3 escenas
+python -m pip install -r tools/requirements.txt        # instala Pillow si aún no está
 ```
 
-| Entrada (`art-source/`) | Salida (`mi-primer-juego/assets/cine/`) |
+| Entrada (`art-source/`) | Salida (`mi-primer-juego/assets/`) |
 | :--- | :--- |
-| Ilustraciones de hito (2752×1536) | Plates de 1920 px, ~250-400 KB cada uno |
-| Retratos de personaje | Recortes cuadrados de 512 px con grado de color |
-| `Hito3_3.gif` (30 frames) | Hoja de sprites 4×8 en WebP, ~2,8 MB |
+| Ilustraciones de hito (2752×1536) | `cine/`: plates de 1920 px, ~250-400 KB cada uno |
+| Retratos de personaje | `cine/`: recortes cuadrados de 512 px con grado de color |
+| `Hito3_3.gif` (30 frames) | `cine/`: hoja de sprites 4×8 en WebP, ~2,8 MB |
+| `Fondos/Fondo_Escena1/Escena1.jpeg` (2688×1512, 3 franjas) | `backgrounds/`: 3 fondos WebP (far / mid / near) de 1344×756 para el parallax de la Escena 1 |
+| `Fondos/Fondo_Escena2/Escena2.jpeg` (2688×1512, 3 franjas) | `backgrounds/`: 3 fondos WebP (`gorge_far` / `gorge_mid` / `gorge_near`) para la Escena 2 |
+| `Fondos/Fondo_Escena3/Escena3.jpeg` (2688×1512, 3 franjas) | `backgrounds/`: 3 fondos WebP (`ashes_far` / `ashes_mid` / `ashes_near`) para la Escena 3 |
 
-Los originales nunca se tocan. Para cambiar un encuadre solo se edita `cinematicConfig.js`; para añadir una ilustración, se deja el archivo en `art-source/` y se vuelve a ejecutar el script.
+Los originales nunca se tocan. Para cambiar un encuadre solo se edita `cinematicConfig.js`; para ajustar las velocidades del fondo se edita `parallaxConfig.js`; para cambiar el recorte o los fundidos de las capas se edita `tools/prepare_cinematics.py` y se regenera con `--only backgrounds` (requiere Pillow). Cada capa es un WebP completo de 1344×756: la lejana es un telón opaco; la media y la cercana conservan su franja vertical, con el gris de recorte eliminado y transparencia horneada en los bordes. El suelo visible es la capa cercana ilustrada, no un suelo procedural dibujado encima.
 
 ---
 

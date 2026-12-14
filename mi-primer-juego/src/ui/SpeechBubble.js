@@ -74,6 +74,19 @@ export class SpeechBubble {
     if (this.isDestroyed || !this.target || !this.target.active) return;
 
     const cam = this.scene.cameras.main;
+    const view = cam.worldView;
+    const margin = 32;
+
+    // Un bocadillo anclado no debe quedarse pegado al borde cuando su
+    // interlocutor sale de cámara: se oculta y el gestor sigue su secuencia.
+    const onScreen =
+      this.target.x >= view.x - margin &&
+      this.target.x <= view.x + view.width + margin &&
+      this.target.y >= view.y - margin &&
+      this.target.y <= view.y + view.height + margin;
+    this.container.setVisible(onScreen);
+    if (!onScreen) return;
+
     const minX = cam.scrollX + this.boxWidth / 2 + 16;
     const maxX = cam.scrollX + cam.width - this.boxWidth / 2 - 16;
     const clampedX = Phaser.Math.Clamp(this.target.x, minX, maxX);

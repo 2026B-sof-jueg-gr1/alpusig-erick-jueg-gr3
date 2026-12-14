@@ -22,6 +22,21 @@ export const CUSTOM_TEXTURES = [
   { key: "spartan_wounded_limp_sheet", path: "assets/sprites/spartan_wounded_limp_sheet.png", frameWidth: 60, frameHeight: 76 },
   { key: "spartan_desperate_sprint_sheet", path: "assets/sprites/spartan_desperate_sprint_sheet.png", frameWidth: 66, frameHeight: 76 },
 
+  // Fondo en capas de la Escena 1 (tres franjas 1344x756, formato 16:9)
+  { key: "village_far", path: "assets/backgrounds/village_far.webp" },
+  { key: "village_mid", path: "assets/backgrounds/village_mid.webp" },
+  { key: "village_near", path: "assets/backgrounds/village_near.webp" },
+
+  // Fondo en capas de la Escena 2 (desfiladero de Argos)
+  { key: "gorge_far", path: "assets/backgrounds/gorge_far.webp" },
+  { key: "gorge_mid", path: "assets/backgrounds/gorge_mid.webp" },
+  { key: "gorge_near", path: "assets/backgrounds/gorge_near.webp" },
+
+  // Fondo en capas de la Escena 3 (pueblo en cenizas)
+  { key: "ashes_far", path: "assets/backgrounds/ashes_far.webp" },
+  { key: "ashes_mid", path: "assets/backgrounds/ashes_mid.webp" },
+  { key: "ashes_near", path: "assets/backgrounds/ashes_near.webp" },
+
   // Capa cinematográfica de la Escena 1 (ilustraciones de hito optimizadas)
   { key: "cine_hito1_1", path: "assets/cine/cine_hito1_1.webp" },
   { key: "cine_hito1_2", path: "assets/cine/cine_hito1_2.webp" },

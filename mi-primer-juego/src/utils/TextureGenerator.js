@@ -350,92 +350,225 @@ export class TextureGenerator {
   // ENTORNO DE ESPARTA (HOGAR, SENDEROS, PÓRTICO Y PLAZA)
   // --------------------------------------------------------------------------
   static generateSpartanEnvironment(scene) {
-    // Suelo de sendero de tierra cálida y piedra
+    // Paleta tomada de las tres franjas de Escena1.jpeg: caliza cálida, tejas
+    // de terracota, tierra de sendero y verde de olivo. Así las texturas del
+    // escenario concuerdan con el fondo en capas sin nuevos archivos.
+    const P = {
+      stone: 0xe0d0af,
+      stoneMid: 0xc7b391,
+      stoneDark: 0x9d8a6c,
+      stoneShadow: 0x78684f,
+      tile: 0xb5613c,
+      tileLight: 0xcd7b4f,
+      tileDark: 0x8b4429,
+      wood: 0x6b4326,
+      woodDark: 0x412814,
+      earth: 0x9d7a4c,
+      earthLight: 0xc7a56c,
+      earthDark: 0x765933,
+      grass: 0x6f8d46,
+      grassLight: 0x93ad63,
+      olive: 0x5c7c3e,
+      oliveLight: 0x86a55c,
+      oliveDark: 0x3d5528,
+      flower: 0xbd3b31,
+      flowerLight: 0xe6b23f
+    };
+
+    // Determinista: las texturas deben regenerarse siempre igual.
+    const rand = (seed) => {
+      const value = Math.sin(seed * 12.9898) * 43758.5453;
+      return value - Math.floor(value);
+    };
+
+    /** Muro de sillares con juntas y sombreado por hiladas. */
+    const stoneWall = (g, x, y, w, h, seed) => {
+      g.fillStyle(P.stoneMid).fillRect(x, y, w, h);
+      const rowHeight = 14;
+      const rows = Math.ceil(h / rowHeight);
+      for (let row = 0; row < rows; row += 1) {
+        const top = y + row * rowHeight;
+        const blockHeight = Math.min(rowHeight - 2, y + h - top);
+        if (blockHeight <= 1) continue;
+        const offset = row % 2 ? 13 : 0;
+        for (let bx = x - 26 + offset; bx < x + w; bx += 26) {
+          const tone = rand(seed + row * 31 + bx) > 0.7 ? P.stone : P.stoneDark;
+          g.fillStyle(tone).fillRect(bx + 1, top + 1, 24, blockHeight - 1);
+          g.fillStyle(P.stoneShadow, 0.35).fillRect(bx + 1, top + blockHeight - 2, 24, 1);
+        }
+      }
+    };
+
+    /** Cubierta de tejas: base triangular e hiladas escalonadas. */
+    const tiledRoof = (g, left, right, ridgeY, baseY) => {
+      const center = (left + right) / 2;
+      g.fillStyle(P.tileDark).fillTriangle(left - 4, baseY, center, ridgeY, right + 4, baseY);
+      for (let row = 0; row < 6; row += 1) {
+        const t = row / 5;
+        const y = ridgeY + t * (baseY - ridgeY);
+        const half = (right - left) * 0.5 * t + 7;
+        for (let x = center - half; x <= center + half; x += 13) {
+          g.fillStyle(row % 2 ? P.tile : P.tileLight).fillRoundedRect(x, y, 12, 9, 3);
+          g.fillStyle(P.tileDark, 0.3).fillRect(x, y + 6, 12, 2);
+        }
+      }
+      g.lineStyle(2, P.tileDark).strokeTriangle(left - 4, baseY, center, ridgeY, right + 4, baseY);
+    };
+
+    // Suelo de sendero de tierra cálida, hierba y guijarros
     this.createTexture(scene, "spartan_ground", 512, 100, (g) => {
-      g.fillStyle(SPARTA_COLORS.earthDark).fillRect(0, 16, 512, 84);
-      g.fillStyle(SPARTA_COLORS.sandPath).fillRect(0, 8, 512, 12);
-      g.fillStyle(SPARTA_COLORS.oliveLeaf).fillRect(0, 4, 512, 5);
-      // Piedras y texturas sutiles en el camino
-      g.fillStyle(0x9b7b4e);
-      for (let i = 0; i < 14; i++) {
-        g.fillRoundedRect((i * 39) % 490, 20 + (i % 4) * 14, 18 + (i % 3) * 8, 6, 2);
+      g.fillStyle(P.earthDark).fillRect(0, 12, 512, 88);
+      g.fillStyle(P.earth).fillRect(0, 18, 512, 82);
+      g.fillStyle(P.earthLight, 0.5).fillRect(0, 22, 512, 9);
+      g.fillStyle(P.grass).fillRect(0, 4, 512, 12);
+      for (let i = 0; i < 46; i += 1) {
+        const x = (i * 37 + 7) % 508;
+        const height = 4 + rand(i) * 7;
+        g.fillStyle(i % 3 ? P.grass : P.grassLight)
+          .fillTriangle(x, 14, x + 4, 14 - height, x + 8, 14);
+      }
+      for (let i = 0; i < 26; i += 1) {
+        const x = (i * 53 + 11) % 500;
+        const y = 30 + Math.floor(rand(i + 31) * 60);
+        const width = 6 + Math.floor(rand(i + 7) * 12);
+        g.fillStyle(P.stoneShadow).fillRoundedRect(x, y + 2, width, 5, 2);
+        g.fillStyle(P.stone).fillRoundedRect(x, y, width - 1, 4, 2);
+      }
+      for (let i = 0; i < 10; i += 1) {
+        g.fillStyle(P.flower).fillCircle((i * 97 + 23) % 500, 52 + Math.floor(rand(i + 91) * 40), 2);
+        g.fillStyle(P.flowerLight).fillCircle((i * 113 + 41) % 500, 58 + Math.floor(rand(i + 55) * 36), 1.5);
       }
     });
 
     // Suelo empedrado de la plaza de armas
     this.createTexture(scene, "plaza_ground", 512, 100, (g) => {
-      g.fillStyle(0x635d54).fillRect(0, 10, 512, 90);
-      g.fillStyle(0xb5a895).fillRect(0, 4, 512, 10);
-      g.lineStyle(2, 0x4b463f);
-      for (let i = 0; i < 8; i++) {
-        g.strokeRect(i * 64, 10, 64, 24);
+      g.fillStyle(0x5d554b).fillRect(0, 10, 512, 90);
+      g.fillStyle(P.stoneDark).fillRect(0, 6, 512, 10);
+      for (let row = 0; row < 4; row += 1) {
+        const y = 14 + row * 20;
+        const offset = row % 2 ? 32 : 0;
+        for (let x = -32 + offset; x < 512; x += 64) {
+          g.fillStyle(row % 2 ? P.stoneMid : P.stone).fillRoundedRect(x + 2, y + 1, 60, 17, 3);
+          g.fillStyle(P.stoneShadow, 0.4).fillRect(x + 2, y + 15, 60, 2);
+          g.lineStyle(1, P.stoneShadow, 0.5).strokeRoundedRect(x + 2, y + 1, 60, 17, 3);
+        }
       }
     });
 
     // Casa del Soldado (con puerta abierta, techo de tejas, escudo decorativo)
     this.createTexture(scene, "spartan_house", 240, 190, (g) => {
-      // Muros de piedra cálida
-      g.fillStyle(SPARTA_COLORS.limestone).fillRect(20, 64, 200, 126);
-      g.fillStyle(0xd2c4aa).fillRect(20, 166, 200, 24);
-      // Techo de terracota
-      g.fillStyle(SPARTA_COLORS.terracotta).fillTriangle(4, 68, 120, 12, 236, 68);
-      g.lineStyle(3, 0x8c3f26).strokeTriangle(4, 68, 120, 12, 236, 68);
-      // Puerta principal de madera
-      g.fillStyle(0x52341e).fillRoundedRect(54, 102, 52, 88, { tl: 8, tr: 8, bl: 0, br: 0 });
-      g.fillStyle(0x3a2414).fillRect(60, 108, 40, 82);
-      // Ventana con postigo
-      g.fillStyle(0x4a3120).fillRect(144, 96, 44, 42);
-      g.fillStyle(0xf6d38b, 0.45).fillRect(150, 102, 32, 30);
+      g.fillStyle(0x6b5841, 0.28).fillEllipse(120, 184, 212, 10);
+      stoneWall(g, 20, 64, 200, 126, 3);
+      g.fillStyle(P.stoneShadow).fillRect(20, 166, 200, 24);
+      g.fillStyle(P.stoneMid).fillRect(20, 166, 200, 5);
+      tiledRoof(g, 4, 236, 12, 70);
+      // Puerta principal de madera con tableros y aldaba
+      g.fillStyle(P.woodDark).fillRoundedRect(54, 102, 52, 88, 8);
+      g.fillStyle(P.wood).fillRoundedRect(59, 107, 42, 83, 6);
+      g.fillStyle(0x2e1c10).fillRect(63, 111, 34, 79);
+      g.lineStyle(1, P.woodDark).strokeLineShape(new Phaser.Geom.Line(74, 111, 74, 190));
+      g.lineStyle(1, P.woodDark).strokeLineShape(new Phaser.Geom.Line(86, 111, 86, 190));
+      g.fillStyle(SPARTA_COLORS.bronzeLight).fillCircle(92, 152, 2.5);
+      // Ventana con postigos y vidrio cálido
+      g.fillStyle(P.woodDark).fillRect(140, 94, 48, 46);
+      g.fillStyle(0xe8c47a, 0.75).fillRect(146, 99, 36, 36);
+      g.lineStyle(2, P.woodDark).strokeLineShape(new Phaser.Geom.Line(164, 99, 164, 135));
+      g.lineStyle(2, P.woodDark).strokeLineShape(new Phaser.Geom.Line(146, 117, 182, 117));
+      g.fillStyle(P.wood).fillRoundedRect(136, 92, 8, 50, 2).fillRoundedRect(184, 92, 8, 50, 2);
+      this.drawHoplon(g, 120, 84, 11);
     });
 
     // Casa de aldeano para el camino
     this.createTexture(scene, "spartan_village_house", 200, 165, (g) => {
-      g.fillStyle(0xded1b8).fillRect(16, 56, 168, 109);
-      g.fillStyle(SPARTA_COLORS.terracotta).fillTriangle(4, 60, 100, 10, 196, 60);
-      g.fillStyle(0x5a3a22).fillRect(80, 98, 40, 67);
-      g.fillStyle(0x4a3120).fillRect(36, 86, 28, 28);
-      g.fillStyle(0x4a3120).fillRect(136, 86, 28, 28);
+      g.fillStyle(0x6b5841, 0.26).fillEllipse(100, 160, 176, 9);
+      stoneWall(g, 16, 56, 168, 109, 11);
+      g.fillStyle(P.stoneShadow).fillRect(16, 149, 168, 16);
+      tiledRoof(g, 4, 196, 10, 62);
+      g.fillStyle(P.woodDark).fillRoundedRect(78, 96, 44, 69, 5);
+      g.fillStyle(P.wood).fillRoundedRect(83, 101, 34, 64, 4);
+      g.lineStyle(1, P.woodDark).strokeLineShape(new Phaser.Geom.Line(100, 101, 100, 165));
+      for (const x of [34, 138]) {
+        g.fillStyle(P.woodDark).fillRect(x, 84, 28, 28);
+        g.fillStyle(0xe8c47a, 0.7).fillRect(x + 4, 88, 20, 20);
+        g.lineStyle(1.5, P.woodDark).strokeRect(x + 4, 88, 20, 20);
+      }
+      // Ánforas junto a la puerta, como en la ilustración del pueblo
+      g.fillStyle(P.tile).fillRoundedRect(128, 137, 10, 14, 4);
+      g.fillStyle(P.tileDark).fillRect(130, 134, 6, 4);
     });
 
     // Árbol de olivo mediterráneo
     this.createTexture(scene, "olive_tree", 114, 164, (g) => {
-      g.fillStyle(0x59412c).fillRect(48, 86, 18, 78);
-      g.fillStyle(0x59412c).fillTriangle(48, 96, 26, 68, 56, 88);
-      g.fillStyle(0x59412c).fillTriangle(64, 96, 88, 68, 58, 88);
-      g.fillStyle(SPARTA_COLORS.oliveDark).fillCircle(57, 62, 38);
-      g.fillStyle(SPARTA_COLORS.oliveLeaf).fillCircle(38, 54, 26);
-      g.fillStyle(SPARTA_COLORS.oliveLeaf).fillCircle(76, 56, 25);
-      g.fillStyle(0x739652).fillCircle(56, 38, 26);
+      g.fillStyle(0x5a4a32, 0.25).fillEllipse(58, 158, 82, 11);
+      g.lineStyle(3, P.woodDark).strokeLineShape(new Phaser.Geom.Line(57, 118, 30, 82));
+      g.lineStyle(3, P.woodDark).strokeLineShape(new Phaser.Geom.Line(58, 110, 86, 78));
+      g.fillStyle(P.woodDark).fillRoundedRect(50, 88, 15, 70, 4);
+      g.fillStyle(P.wood).fillRoundedRect(52, 88, 9, 70, 3);
+      g.lineStyle(1, P.woodDark).strokeLineShape(new Phaser.Geom.Line(56, 94, 56, 152));
+      const clusters = [
+        [57, 60, 38],
+        [34, 66, 26],
+        [81, 64, 27],
+        [57, 38, 27]
+      ];
+      clusters.forEach(([cx, cy, radius], index) => {
+        g.fillStyle(P.oliveDark).fillCircle(cx, cy + 3, radius);
+        g.fillStyle(P.olive).fillCircle(cx, cy, radius - 3);
+        g.fillStyle(P.oliveLight, 0.85)
+          .fillCircle(cx - radius * 0.22, cy - radius * 0.3, radius * 0.42);
+        for (let i = 0; i < 4; i += 1) {
+          g.fillStyle(0x2f4a22)
+            .fillCircle(cx + (rand(index * 9 + i) - 0.5) * radius, cy + (rand(index * 17 + i) - 0.5) * radius, 1.6);
+        }
+      });
     });
 
     // Pozo del pueblo
     this.createTexture(scene, "spartan_well", 74, 70, (g) => {
-      g.fillStyle(0x8b8275).fillRoundedRect(10, 36, 54, 34, 4);
-      g.fillStyle(0x5c3a21).fillRect(14, 10, 6, 30).fillRect(54, 10, 6, 30);
-      g.fillStyle(SPARTA_COLORS.terracotta).fillTriangle(6, 14, 37, 0, 68, 14);
+      g.fillStyle(0x6a5a42, 0.3).fillEllipse(37, 66, 66, 8);
+      stoneWall(g, 8, 38, 58, 30, 23);
+      g.fillStyle(P.stoneShadow).fillEllipse(37, 41, 50, 12);
+      g.fillStyle(0x2c2823).fillEllipse(37, 39, 40, 9);
+      g.fillStyle(P.woodDark).fillRect(11, 12, 6, 30).fillRect(57, 12, 6, 30);
+      g.fillStyle(P.wood).fillRect(12, 12, 3, 30).fillRect(58, 12, 3, 30);
+      g.fillStyle(P.tileDark).fillTriangle(4, 16, 37, 2, 70, 16);
+      g.fillStyle(P.tile).fillTriangle(7, 15, 37, 4, 67, 15);
+      g.lineStyle(2, P.tileDark).strokeTriangle(4, 16, 37, 2, 70, 16);
+      g.lineStyle(1.5, 0x8a7351).strokeLineShape(new Phaser.Geom.Line(37, 15, 37, 44));
+      g.fillStyle(P.wood).fillRoundedRect(31, 42, 12, 10, 2);
+      g.fillStyle(P.woodDark).fillRect(31, 46, 12, 2);
     });
 
     // Pórtico de vigilancia (puesto que el protagonista debe cuidar)
     this.createTexture(scene, "watchpost_arch", 176, 196, (g) => {
-      // Columnas de piedra
-      g.fillStyle(0xb5a68e).fillRect(16, 46, 28, 150);
-      g.fillStyle(0xb5a68e).fillRect(132, 46, 28, 150);
-      // Dintel superior y almenas
-      g.fillStyle(0x9e8f77).fillRect(4, 24, 168, 30);
-      g.fillStyle(0xb5a68e).fillRect(12, 8, 28, 16).fillRect(74, 8, 28, 16).fillRect(136, 8, 28, 16);
-      // Escudo ceremonial central en el arco
+      g.fillStyle(0x6b5841, 0.26).fillEllipse(88, 192, 166, 9);
+      stoneWall(g, 16, 46, 28, 150, 31);
+      stoneWall(g, 132, 46, 28, 150, 37);
+      stoneWall(g, 4, 24, 168, 30, 41);
+      g.fillStyle(P.stone).fillRect(12, 8, 28, 16).fillRect(74, 8, 28, 16).fillRect(136, 8, 28, 16);
+      g.fillStyle(P.stoneShadow, 0.5).fillRect(16, 20, 144, 4);
+      // Arco de medio punto tallado en la piedra
+      g.fillStyle(0x2c2823).fillRoundedRect(48, 82, 80, 114, { tl: 40, tr: 40, bl: 0, br: 0 });
+      g.lineStyle(3, P.stoneShadow).strokeRoundedRect(48, 82, 80, 114, { tl: 40, tr: 40, bl: 0, br: 0 });
+      g.fillStyle(P.stoneMid, 0.5).fillRect(54, 120, 68, 76);
       this.drawHoplon(g, 88, 39, 13);
     });
 
     // Estandarte espartano (Lambda)
     this.createTexture(scene, "spartan_banner", 40, 138, (g) => {
-      g.fillStyle(0x5c3a21).fillRect(18, 12, 4, 126);
+      g.fillStyle(P.woodDark).fillRect(18, 12, 4, 126);
+      g.fillStyle(P.wood).fillRect(19, 12, 2, 126);
       g.fillStyle(SPARTA_COLORS.bronzeLight).fillTriangle(20, 0, 14, 14, 26, 14);
       g.fillStyle(SPARTA_COLORS.crimsonBright).fillRect(6, 22, 28, 66);
       g.fillStyle(SPARTA_COLORS.crimson).fillTriangle(6, 88, 20, 74, 34, 88);
+      g.lineStyle(1, SPARTA_COLORS.bronze, 0.7).strokeRect(8, 24, 24, 62);
       g.lineStyle(2.5, SPARTA_COLORS.bronzeLight);
       g.strokeLineShape(new Phaser.Geom.Line(13, 62, 20, 42));
       g.strokeLineShape(new Phaser.Geom.Line(20, 42, 27, 62));
+      g.lineStyle(1, SPARTA_COLORS.bronzeLight, 0.8);
+      for (let x = 8; x < 34; x += 5) {
+        g.strokeLineShape(new Phaser.Geom.Line(x, 88, x + 2, 96));
+      }
     });
   }
 
@@ -534,6 +667,26 @@ export class TextureGenerator {
   // TEXTURAS DE ESCENA 2: EL BARRO, LA LANZA Y LA CAÍDA (DESFILADERO Y ARGOS)
   // --------------------------------------------------------------------------
   static generateEscena2Textures(scene) {
+    // Paleta tomada de las tres franjas de Escena2.jpeg: pizarra fría, barro
+    // oscuro con charcos, madera empapada y hierro/brandes desgastados.
+    const P = {
+      stone: 0x79858a,
+      stoneLight: 0x9aa6a9,
+      stoneDark: 0x424b50,
+      mud: 0x5b574f,
+      mudDark: 0x36322b,
+      water: 0x93a6ab,
+      wood: 0x6e5236,
+      woodDark: 0x3b2b1c,
+      iron: 0xaab6bd,
+      bronze: 0xc79a4c,
+      rust: 0x8a4a2a
+    };
+    const rand = (seed) => {
+      const value = Math.sin(seed * 12.9898) * 43758.5453;
+      return value - Math.floor(value);
+    };
+
     // Estados de combate / herida del Soldado Espartano
     this.createTexture(scene, "spartan_armed_guard", 68, 82, (g) => {
       g.fillStyle(0x7a1212).fillTriangle(10, 26, 24, 26, 6, 58);
@@ -613,39 +766,66 @@ export class TextureGenerator {
       g.fillStyle(0x38bdf8).fillRect(28, 2, 6, 6);
     });
 
-    // Suelo de barro y utilería del desfiladero
+    // Suelo de barro, piedras y charcos del desfiladero
     this.createTexture(scene, "gorge_mud_ground", 512, 100, (g) => {
-      g.fillStyle(GORGE_COLORS.mudDark).fillRect(0, 12, 512, 88);
-      g.fillStyle(GORGE_COLORS.mudTop).fillRect(0, 4, 512, 12);
-      g.fillStyle(0x261c15);
-      for (let i = 0; i < 16; i++) {
-        g.fillEllipse((i * 41) % 490, 22 + (i % 4) * 14, 34, 10);
+      g.fillStyle(P.mudDark).fillRect(0, 12, 512, 88);
+      g.fillStyle(P.mud).fillRect(0, 4, 512, 12);
+      for (let i = 0; i < 9; i += 1) {
+        const x = (i * 67 + 19) % 500;
+        const y = 26 + Math.floor(rand(i + 3) * 58);
+        g.fillStyle(P.water, 0.45).fillEllipse(x, y, 52, 13);
+        g.fillStyle(0xdbe6e8, 0.22).fillEllipse(x - 6, y - 2, 28, 5);
+      }
+      for (let i = 0; i < 24; i += 1) {
+        const x = (i * 53 + 11) % 500;
+        const y = 22 + Math.floor(rand(i + 17) * 66);
+        const size = 12 + Math.floor(rand(i + 29) * 12);
+        g.fillStyle(P.stoneDark).fillEllipse(x, y, size, 6);
+        g.fillStyle(P.stone).fillEllipse(x - 1, y - 2, size - 3, 4);
+      }
+      for (let i = 0; i < 16; i += 1) {
+        g.fillStyle(0x241c16, 0.55)
+          .fillCircle((i * 91 + 7) % 500, 30 + Math.floor(rand(i + 41) * 60), 2 + rand(i) * 2);
       }
     });
 
     this.createTexture(scene, "broken_shield", 36, 20, (g) => {
-      g.fillStyle(SPARTA_COLORS.bronze).fillEllipse(18, 12, 32, 14);
+      g.fillStyle(P.bronze).fillEllipse(18, 12, 32, 14);
+      g.fillStyle(P.rust, 0.75).fillEllipse(18, 12, 28, 12);
       g.fillStyle(SPARTA_COLORS.crimson).fillEllipse(18, 12, 24, 9);
+      g.lineStyle(1.5, P.bronze).strokeEllipse(18, 12, 30, 12);
       g.lineStyle(3, 0x1a1412).strokeLineShape(new Phaser.Geom.Line(14, 4, 22, 18));
+      g.lineStyle(1, P.mudDark, 0.8).strokeLineShape(new Phaser.Geom.Line(9, 10, 16, 14));
+      g.fillStyle(P.mudDark, 0.5).fillCircle(8, 16, 3).fillCircle(26, 8, 2);
     });
 
     this.createTexture(scene, "stuck_spear", 24, 66, (g) => {
-      g.lineStyle(3.5, 0x5c3a21).strokeLineShape(new Phaser.Geom.Line(6, 6, 18, 64));
-      g.fillStyle(0x94a3b8).fillTriangle(4, 0, 11, 10, 2, 12);
+      g.lineStyle(3.5, P.woodDark).strokeLineShape(new Phaser.Geom.Line(6, 6, 18, 64));
+      g.lineStyle(1, P.wood).strokeLineShape(new Phaser.Geom.Line(6, 6, 18, 64));
+      g.fillStyle(P.iron).fillTriangle(4, 0, 11, 10, 2, 12);
+      g.fillStyle(0xe2e8f0, 0.55).fillTriangle(4, 0, 8, 7, 4, 10);
+      g.fillStyle(P.mudDark).fillEllipse(18, 64, 12, 5);
     });
 
     this.createTexture(scene, "fallen_spartan_body", 76, 36, (g) => {
+      g.fillStyle(P.mudDark, 0.5).fillEllipse(38, 33, 70, 6);
       g.fillStyle(0x5c1111).fillRoundedRect(14, 12, 36, 18, 5);
+      g.fillStyle(0x7a1a1a).fillRoundedRect(16, 14, 32, 14, 4);
       g.fillStyle(0xc68e62).fillRect(46, 16, 20, 10);
       g.fillStyle(SPARTA_COLORS.bronze).fillCircle(14, 18, 8);
+      g.lineStyle(1.5, P.rust).strokeCircle(14, 18, 7);
       g.fillStyle(GORGE_COLORS.bloodRed).fillEllipse(34, 28, 44, 9);
+      g.fillStyle(P.stoneDark, 0.6).fillCircle(52, 28, 3);
     });
 
     this.createTexture(scene, "fallen_argos_body", 76, 36, (g) => {
+      g.fillStyle(P.mudDark, 0.5).fillEllipse(38, 33, 68, 6);
       g.fillStyle(GORGE_COLORS.argosBlue).fillRoundedRect(14, 12, 36, 18, 5);
       g.fillStyle(0xb5855c).fillRect(46, 16, 20, 10);
       g.fillStyle(GORGE_COLORS.argosIron).fillCircle(14, 18, 8);
+      g.lineStyle(1.5, P.stoneLight, 0.7).strokeCircle(14, 18, 7);
       g.fillStyle(GORGE_COLORS.bloodRed).fillEllipse(32, 28, 38, 8);
+      g.fillStyle(P.stoneDark, 0.6).fillCircle(54, 27, 3);
     });
 
     // Partículas de lluvia, ceniza, barro, chispas y sangre
@@ -672,6 +852,44 @@ export class TextureGenerator {
   // TEXTURAS DE ESCENA 3: CENIZAS DEL DEBER (PUEBLO EN LLAMAS Y HITO 3.3)
   // --------------------------------------------------------------------------
   static generateEscena3Textures(scene) {
+    // Paleta tomada de las tres franjas de Escena3.jpeg: piedra chamuscada,
+    // ceniza, madera carbonizada, latón y brasas. Mismos tonos que el fondo.
+    const P = {
+      stone: 0x6b6058,
+      stoneLight: 0x8c8074,
+      stoneDark: 0x3a322d,
+      ash: 0x24201d,
+      char: 0x140f0d,
+      wood: 0x3a2a20,
+      ember: ASHES_COLORS.emberOrange,
+      emberBright: ASHES_COLORS.emberBright,
+      bronze: 0xb4863e
+    };
+    const rand = (seed) => {
+      const value = Math.sin(seed * 12.9898) * 43758.5453;
+      return value - Math.floor(value);
+    };
+    /** Muro de piedra ennegrecida con juntas y brasas entre los sillares. */
+    const burnedWall = (g, x, y, w, h, seed) => {
+      g.fillStyle(P.stoneDark).fillRect(x, y, w, h);
+      const rowHeight = 14;
+      for (let row = 0; row * rowHeight < h; row += 1) {
+        const top = y + row * rowHeight;
+        const blockHeight = Math.min(rowHeight - 2, y + h - top);
+        if (blockHeight <= 1) continue;
+        const offset = row % 2 ? 13 : 0;
+        for (let bx = x - 26 + offset; bx < x + w; bx += 26) {
+          const tone = rand(seed + row * 31 + bx) > 0.68 ? P.stone : P.stoneLight;
+          g.fillStyle(tone).fillRect(bx + 1, top + 1, 24, blockHeight - 1);
+          g.fillStyle(P.char, 0.55).fillRect(bx + 1, top + blockHeight - 2, 24, 1);
+        }
+      }
+      for (let e = 0; e < 4; e += 1) {
+        g.fillStyle(P.ember, 0.5)
+          .fillCircle(x + 8 + rand(seed + e * 7) * (w - 16), y + h - 6 - rand(seed + e) * 20, 1.6);
+      }
+    };
+
     // Estado 4: Soldado en sprint desesperado herido (hacia la derecha base; flipX hacia la izquierda)
     this.createTexture(scene, "spartan_desperate_sprint", 66, 76, (g) => {
       g.fillStyle(0x5c1111).fillTriangle(4, 24, 22, 24, 0, 56);
@@ -683,91 +901,140 @@ export class TextureGenerator {
 
     // Suelo calcinado del pueblo y plaza saqueada
     this.createTexture(scene, "spartan_ground_burned", 512, 100, (g) => {
-      g.fillStyle(0x1f1916).fillRect(0, 14, 512, 86);
-      g.fillStyle(0x3a2b22).fillRect(0, 6, 512, 10);
-      g.fillStyle(0x120e0d);
-      for (let i = 0; i < 16; i++) {
-        g.fillEllipse((i * 37) % 490, 22 + (i % 4) * 14, 28, 9);
+      g.fillStyle(P.ash).fillRect(0, 12, 512, 88);
+      g.fillStyle(P.stoneDark).fillRect(0, 5, 512, 11);
+      for (let i = 0; i < 22; i += 1) {
+        const x = (i * 53 + 13) % 500;
+        const y = 22 + Math.floor(rand(i + 3) * 66);
+        const size = 16 + Math.floor(rand(i + 11) * 18);
+        g.fillStyle(P.char).fillEllipse(x, y, size, 7);
+        g.fillStyle(i % 3 ? P.stone : P.stoneLight).fillEllipse(x - 1, y - 2, size - 4, 4);
       }
-      g.fillStyle(ASHES_COLORS.emberOrange, 0.4);
-      for (let e = 0; e < 8; e++) {
-        g.fillCircle((e * 67 + 20) % 495, 16 + (e % 3) * 10, 2.2);
+      // Raíces y ramas carbonizadas sobre la ceniza
+      g.lineStyle(2, P.char, 0.9);
+      for (let i = 0; i < 7; i += 1) {
+        const x = (i * 83 + 21) % 500;
+        g.strokeLineShape(new Phaser.Geom.Line(x, 92, x + 18 + rand(i) * 22, 74));
+      }
+      for (let e = 0; e < 10; e += 1) {
+        g.fillStyle(e % 3 ? P.ember : P.emberBright, 0.55)
+          .fillCircle((e * 67 + 20) % 495, 20 + Math.floor(rand(e + 29) * 66), 1.8);
       }
     });
 
     this.createTexture(scene, "plaza_ground_burned", 512, 100, (g) => {
-      g.fillStyle(0x282321).fillRect(0, 10, 512, 90);
-      g.fillStyle(0x4a403a).fillRect(0, 4, 512, 10);
-      g.lineStyle(2, 0x161211);
-      for (let i = 0; i < 8; i++) {
-        g.strokeRect(i * 64, 10, 64, 24);
+      g.fillStyle(P.char).fillRect(0, 10, 512, 90);
+      g.fillStyle(P.stoneDark).fillRect(0, 4, 512, 10);
+      for (let row = 0; row < 4; row += 1) {
+        const y = 14 + row * 20;
+        const offset = row % 2 ? 32 : 0;
+        for (let x = -32 + offset; x < 512; x += 64) {
+          const tone = rand(row * 17 + x) > 0.6 ? P.stone : P.stoneDark;
+          g.fillStyle(tone).fillRoundedRect(x + 2, y + 1, 60, 17, 3);
+          g.lineStyle(1.5, P.char, 0.85).strokeRoundedRect(x + 2, y + 1, 60, 17, 3);
+          g.fillStyle(P.ash, 0.7).fillRect(x + 4, y + 3, 56, 3);
+        }
+      }
+      for (let e = 0; e < 6; e += 1) {
+        g.fillStyle(P.ember, 0.5).fillCircle((e * 97 + 33) % 500, 30 + e * 9, 1.8);
       }
     });
 
     // Casa del Soldado en llamas y umbral carbonizado
     this.createTexture(scene, "spartan_house_burned", 240, 190, (g) => {
-      g.fillStyle(0x544a42).fillRect(20, 74, 200, 116);
-      g.fillStyle(0x2b2420).fillRect(20, 162, 200, 28);
+      g.fillStyle(P.char, 0.3).fillEllipse(120, 184, 212, 10);
+      burnedWall(g, 20, 74, 200, 116, 3);
+      g.fillStyle(P.ash).fillRect(20, 162, 200, 28);
       // Techo colapsado y vigas quemadas
-      g.fillStyle(ASHES_COLORS.charredWood).fillTriangle(8, 78, 92, 26, 178, 78);
+      g.fillStyle(P.wood).fillTriangle(8, 78, 92, 26, 178, 78);
       g.fillStyle(0x2a1b14).fillTriangle(110, 78, 178, 42, 232, 78);
-      g.lineStyle(4, 0x120d0a);
+      g.lineStyle(4, P.char);
       g.strokeLineShape(new Phaser.Geom.Line(18, 76, 112, 22));
       g.strokeLineShape(new Phaser.Geom.Line(132, 48, 226, 76));
+      g.lineStyle(2, P.wood, 0.8);
+      for (let i = 0; i < 5; i += 1) {
+        g.strokeLineShape(new Phaser.Geom.Line(30 + i * 34, 70, 44 + i * 34, 84));
+      }
       // Resplandor de brasas tras el umbral quemado
-      g.fillStyle(0x160e0b).fillRoundedRect(54, 102, 52, 88, { tl: 8, tr: 8, bl: 0, br: 0 });
-      g.fillStyle(ASHES_COLORS.emberOrange, 0.36).fillRect(60, 110, 40, 80);
+      g.fillStyle(P.char).fillRoundedRect(54, 102, 52, 88, { tl: 8, tr: 8, bl: 0, br: 0 });
+      g.fillStyle(P.ember, 0.42).fillRect(60, 110, 40, 80);
+      g.fillStyle(P.emberBright, 0.35).fillRect(68, 130, 24, 60);
       // Ventana humeante
-      g.fillStyle(0x171210).fillRect(144, 96, 44, 42);
-      g.fillStyle(ASHES_COLORS.emberOrange, 0.25).fillRect(150, 102, 32, 30);
+      g.fillStyle(P.char).fillRect(144, 96, 44, 42);
+      g.fillStyle(P.ember, 0.3).fillRect(150, 102, 32, 30);
+      g.lineStyle(2, P.ash, 0.7).strokeRect(144, 96, 44, 42);
     });
 
     // Casa de aldeano colapsada y quemada
     this.createTexture(scene, "spartan_village_house_burned", 200, 165, (g) => {
-      g.fillStyle(0x4c433c).fillRect(16, 66, 168, 99);
-      g.fillStyle(ASHES_COLORS.charredWood).fillTriangle(6, 70, 72, 24, 152, 70);
-      g.fillStyle(0x1a1412).fillRect(80, 98, 40, 67);
-      g.fillStyle(ASHES_COLORS.emberOrange, 0.3).fillRect(84, 104, 32, 61);
-      g.fillStyle(0x1a1412).fillRect(36, 86, 28, 28).fillRect(136, 86, 28, 28);
+      g.fillStyle(P.char, 0.28).fillEllipse(100, 160, 176, 9);
+      burnedWall(g, 16, 66, 168, 99, 11);
+      g.fillStyle(P.wood).fillTriangle(6, 70, 72, 24, 152, 70);
+      g.lineStyle(3, P.char).strokeLineShape(new Phaser.Geom.Line(10, 70, 150, 26));
+      g.fillStyle(P.char).fillRect(80, 98, 40, 67);
+      g.fillStyle(P.ember, 0.38).fillRect(84, 104, 32, 61);
+      g.fillStyle(P.char).fillRect(36, 86, 28, 28).fillRect(136, 86, 28, 28);
+      g.fillStyle(P.ash, 0.6).fillRect(38, 88, 24, 3).fillRect(138, 88, 24, 3);
     });
 
     // Olivo calcinado
     this.createTexture(scene, "olive_tree_burned", 114, 164, (g) => {
-      g.fillStyle(0x211915).fillRect(48, 80, 18, 84);
-      g.lineStyle(5, 0x1a1412);
+      g.fillStyle(P.char, 0.28).fillEllipse(57, 158, 80, 10);
+      g.fillStyle(P.wood).fillRoundedRect(49, 80, 17, 84, 4);
+      g.fillStyle(P.char).fillRoundedRect(52, 82, 9, 80, 3);
+      g.lineStyle(5, P.char);
       g.strokeLineShape(new Phaser.Geom.Line(54, 88, 28, 48));
       g.strokeLineShape(new Phaser.Geom.Line(58, 84, 86, 44));
       g.strokeLineShape(new Phaser.Geom.Line(56, 72, 56, 24));
+      g.lineStyle(2, P.stoneDark, 0.7).strokeLineShape(new Phaser.Geom.Line(54, 110, 74, 70));
+      for (let e = 0; e < 5; e += 1) {
+        g.fillStyle(P.ember, 0.6).fillCircle(42 + e * 8, 154 - rand(e) * 6, 1.6);
+      }
     });
 
     // Pozo destrozado
     this.createTexture(scene, "spartan_well_burned", 74, 70, (g) => {
-      g.fillStyle(0x4b443e).fillRoundedRect(10, 36, 54, 34, 4);
-      g.lineStyle(4, 0x211915).strokeLineShape(new Phaser.Geom.Line(16, 36, 24, 14));
-      g.strokeLineShape(new Phaser.Geom.Line(56, 36, 48, 20));
+      g.fillStyle(P.char, 0.3).fillEllipse(37, 66, 66, 8);
+      burnedWall(g, 10, 36, 54, 34, 23);
+      g.fillStyle(P.char).fillEllipse(37, 39, 44, 11);
+      g.fillStyle(P.ember, 0.4).fillEllipse(37, 40, 30, 7);
+      g.lineStyle(4, P.char).strokeLineShape(new Phaser.Geom.Line(16, 36, 24, 14));
+      g.strokeLineShape(new Phaser.Geom.Line(58, 36, 48, 20));
+      g.lineStyle(2, P.wood, 0.6).strokeLineShape(new Phaser.Geom.Line(12, 16, 60, 12));
     });
 
     // Pórtico de vigilancia chamuscado y roto
     this.createTexture(scene, "watchpost_arch_burned", 176, 196, (g) => {
-      g.fillStyle(0x4b433b).fillRect(16, 46, 28, 150);
-      g.fillStyle(0x4b433b).fillRect(132, 54, 28, 142);
-      g.fillStyle(0x3a332d).fillRect(4, 28, 168, 26);
-      g.fillStyle(0x161211, 0.65).fillCircle(88, 40, 20);
-      g.lineStyle(3, 0x161211).strokeLineShape(new Phaser.Geom.Line(44, 30, 112, 52));
+      g.fillStyle(P.char, 0.3).fillEllipse(88, 192, 166, 9);
+      burnedWall(g, 16, 46, 28, 150, 31);
+      burnedWall(g, 132, 54, 28, 142, 37);
+      burnedWall(g, 4, 28, 168, 26, 41);
+      g.fillStyle(P.char, 0.7).fillCircle(88, 40, 20);
+      g.lineStyle(3, P.char).strokeLineShape(new Phaser.Geom.Line(44, 30, 112, 52));
+      g.lineStyle(2, P.ash, 0.8).strokeLineShape(new Phaser.Geom.Line(30, 70, 52, 120));
+      g.fillStyle(P.ember, 0.45).fillCircle(88, 52, 3);
     });
 
     // Estandarte quebrado y quemado de la plaza
     this.createTexture(scene, "broken_banner_pole", 40, 138, (g) => {
-      g.fillStyle(0x2c1d14).fillRect(18, 48, 4, 90);
+      g.fillStyle(P.wood).fillRect(18, 48, 4, 90);
+      g.fillStyle(P.char).fillRect(19, 48, 2, 90);
       g.fillStyle(0x4b1212).fillTriangle(10, 56, 28, 52, 16, 98);
+      g.fillStyle(P.char, 0.75).fillTriangle(10, 56, 18, 54, 14, 82);
+      for (let e = 0; e < 3; e += 1) {
+        g.fillStyle(P.ember, 0.6).fillCircle(12 + e * 6, 92 - e * 10, 1.4);
+      }
     });
 
     // Cajas y ánforas saqueadas
     this.createTexture(scene, "looted_crate", 52, 34, (g) => {
-      g.fillStyle(0x422b1b).fillRect(4, 12, 26, 20);
-      g.lineStyle(2, 0x1c120b).strokeRect(4, 12, 26, 20);
-      g.fillStyle(0x8c3f26).fillEllipse(38, 24, 18, 12);
-      g.fillStyle(0x161211).fillCircle(32, 24, 4);
+      g.fillStyle(P.wood).fillRect(4, 12, 26, 20);
+      g.lineStyle(2, P.char).strokeRect(4, 12, 26, 20);
+      g.lineStyle(1, P.char, 0.7).strokeLineShape(new Phaser.Geom.Line(4, 22, 30, 22));
+      g.fillStyle(P.bronze).fillEllipse(38, 24, 18, 12);
+      g.fillStyle(P.stoneDark).fillEllipse(38, 24, 14, 9);
+      g.fillStyle(P.char).fillCircle(32, 24, 4);
+      g.fillStyle(P.ash, 0.6).fillRect(6, 14, 22, 3);
     });
 
     // Cuerpos sin vida de ancianos guardias, aldeanos y escudo de juguete partido

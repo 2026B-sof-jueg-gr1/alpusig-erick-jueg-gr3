@@ -1,6 +1,6 @@
 import { ComicPanel } from "../ui/ComicPanel.js";
 import { SpeechBubble } from "../ui/SpeechBubble.js";
-import { readingTime } from "../config/narrativeTiming.js";
+import { NARRATIVE_TIMING, readingTime } from "../config/narrativeTiming.js";
 
 /**
  * Gestor central del Sistema de Viñetas de Cómic Dinámicas.
@@ -56,7 +56,7 @@ export class ComicNarrativeManager {
 
     const bubbleOptions = {
       ...options,
-      duration: options.duration ?? readingTime(text)
+      duration: options.duration ?? readingTime(text, NARRATIVE_TIMING.reading.bubble)
     };
     const bubble = new SpeechBubble(this.scene, target, text, bubbleOptions);
     this.activeBubbles.add(bubble);
@@ -82,8 +82,9 @@ export class ComicNarrativeManager {
         await this.showBubble(step.target, step.text, step);
       }
 
-      if (step.delayAfter && this.scene?.sys?.isActive()) {
-        await new Promise((resolve) => this.scene.time.delayedCall(step.delayAfter, resolve));
+      const gap = step.delayAfter ?? NARRATIVE_TIMING.beatGap;
+      if (gap > 0 && this.scene?.sys?.isActive()) {
+        await new Promise((resolve) => this.scene.time.delayedCall(gap, resolve));
       }
     }
   }

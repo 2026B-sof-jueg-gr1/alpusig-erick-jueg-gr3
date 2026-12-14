@@ -1,11 +1,14 @@
 import { WIDTH, HEIGHT, GROUND_Y, SPARTA_COLORS } from "../config/constants.js";
 import { VILLAGE_LAYOUT } from "../config/villageLayout.js";
+import { VILLAGE_PARALLAX_LAYERS } from "../config/parallaxConfig.js";
 import { CINEMATIC_PORTRAITS } from "../config/cinematicConfig.js";
 import { SpartanPlayer, SPARTAN_STATES } from "../entities/SpartanPlayer.js";
 import { AudioManager } from "../managers/AudioManager.js";
 import { ComicNarrativeManager } from "../managers/ComicNarrativeManager.js";
 import { CinematicDirector } from "../managers/CinematicDirector.js";
+import { DialogueFocusManager } from "../managers/DialogueFocusManager.js";
 import { VillageDialogueManager } from "../managers/VillageDialogueManager.js";
+import { ParallaxBackground } from "../ui/ParallaxBackground.js";
 
 /**
  * ESCENA 1: El Escudo del Pueblo y el Llamado de la Sangre
@@ -39,6 +42,7 @@ export class Escena1Scene extends Phaser.Scene {
       hito1_2Started: false,
       waitingGeneralInteract: false,
       hito1_3Started: false,
+      hito1_1Focus: false,
       sceneCompleted: false
     };
 
@@ -60,6 +64,21 @@ export class Escena1Scene extends Phaser.Scene {
     this.player.setDepth(20);
     this.physics.add.collider(this.player, this.groundColliders);
 
+    // Foco de lectura reutilizable: congela al jugador durante los diálogos
+    // clave y permite saltarlos con ENTER. Sin rótulo ni deriva de cámara.
+    this.focus = new DialogueFocusManager(this, this.narrative, {
+      onFreeze: () => this.player.setControlEnabled(false),
+      onResume: () => {
+        const flags = this.milestoneState;
+        if (flags.sceneCompleted || flags.hito1_2Started || flags.hito1_3Started) return;
+        // Restaura el seguimiento original (lerp 0,09) antes de devolver el control.
+        if (this.sys.isActive()) {
+          this.cameras.main.startFollow(this.player, true, 0.09, 0.09);
+        }
+        this.player.setControlEnabled(true);
+      }
+    });
+
     // Seguimiento suave de cámara
     this.cameras.main.startFollow(this.player, true, 0.09, 0.09);
     this.cameras.main.fadeIn(900, 0, 0, 0);
@@ -78,61 +97,16 @@ export class Escena1Scene extends Phaser.Scene {
   // ==========================================================================
 
   buildSkyAndParallax() {
-    const sky = this.add.graphics().setScrollFactor(0).setDepth(0);
-    sky.fillGradientStyle(
-      SPARTA_COLORS.skyTop,
-      SPARTA_COLORS.skyTop,
-      SPARTA_COLORS.skyHorizon,
-      SPARTA_COLORS.skyHorizon,
-      1
-    );
-    sky.fillRect(0, 0, WIDTH, HEIGHT);
-
-    // Sol mediterráneo suave
-    this.add.circle(WIDTH * 0.78, 118, 52, SPARTA_COLORS.sunGold, 0.9)
-      .setScrollFactor(0.03)
-      .setDepth(1);
-    this.add.circle(WIDTH * 0.78, 118, 92, SPARTA_COLORS.sunGold, 0.22)
-      .setScrollFactor(0.03)
-      .setDepth(1);
-
-    // Nubes cálidas
-    const clouds = this.add.graphics().setScrollFactor(0.06).setDepth(2);
-    clouds.fillStyle(0xfff6e3, 0.6);
-    [180, 520, 890, 1280].forEach((cx, idx) => {
-      const cy = 95 + (idx % 2) * 38;
-      clouds.fillEllipse(cx, cy, 150, 32);
-      clouds.fillEllipse(cx + 42, cy - 10, 95, 28);
-    });
-
-    // Capa lejana: Cordillera del Taigeto
-    const farMountains = this.add.graphics().setScrollFactor(0.16).setDepth(3);
-    farMountains.fillStyle(SPARTA_COLORS.mountainFar, 0.85);
-    for (let mx = -100; mx < 2200; mx += 360) {
-      farMountains.fillTriangle(mx, GROUND_Y, mx + 200, 210 + (mx % 90), mx + 420, GROUND_Y);
-    }
-
-    // Capa media: Colinas de olivos y silueta de acrópolis distante
-    const midHills = this.add.graphics().setScrollFactor(0.35).setDepth(4);
-    midHills.fillStyle(SPARTA_COLORS.mountainMid, 0.95);
-    for (let hx = -120; hx < 2600; hx += 320) {
-      midHills.fillEllipse(hx + 160, GROUND_Y + 20, 420, 210);
-    }
-    // Templo espartano lejano en la colina
-    midHills.fillStyle(0xd9ceb8, 0.75).fillRect(880, 365, 94, 42);
-    midHills.fillTriangle(872, 365, 927, 342, 982, 365);
+    // Sustituye el cielo, la cordillera y las colinas procedurales por las
+    // tres ilustraciones en capas (far / mid / near) con velocidades distintas.
+    this.parallax = new ParallaxBackground(this, VILLAGE_PARALLAX_LAYERS, this.worldWidth);
   }
 
   buildGroundAndPaths() {
     this.groundColliders = this.physics.add.staticGroup();
 
-    // Suelo continuo de tierra soleada hasta la plaza y empedrado en la plaza
-    for (let gx = 0; gx < this.worldWidth; gx += 512) {
-      const isPlaza = gx >= VILLAGE_LAYOUT.plaza.startX - 180;
-      const texKey = isPlaza ? "plaza_ground" : "spartan_ground";
-      this.add.image(gx + 256, GROUND_Y + 46, texKey).setDepth(10);
-    }
-
+    // El suelo visible es la capa `village_near` del parallax: no se dibuja un
+    // suelo procedural encima para evitar la costura entre ambos acabados.
     const physicsFloor = this.add.rectangle(
       this.worldWidth / 2,
       GROUND_Y + 50,
@@ -304,12 +278,14 @@ export class Escena1Scene extends Phaser.Scene {
     });
 
     this.input.keyboard.on("keydown-E", () => {
+      // Durante un foco narrativo no se abren conversaciones opcionales.
+      if (this.focus?.active) return;
       // Primero las conversaciones del pueblo; el General solo se activa en la plaza.
       if (this.dialogue.tryInteract(this.player.x)) return;
       this.tryTriggerGeneralConfrontation();
     });
     this.input.keyboard.on("keydown-J", () => {
-      if (this.dialogue?.active) return;
+      if (this.dialogue?.active || this.focus?.active) return;
       if (this.milestoneState.waitingGeneralInteract) {
         this.tryTriggerGeneralConfrontation();
       }
@@ -382,6 +358,10 @@ export class Escena1Scene extends Phaser.Scene {
   }
 
   checkNarrativeTriggers() {
+    // Mientras se lee un diálogo en foco no se evalúa ningún otro disparador:
+    // así no aparece un bocadillo del hogar cuando ya se está en la plaza.
+    if (this.focus?.active) return;
+
     const px = this.player.x;
     const { equipFamilyX, thoughtPathX, plazaSequenceX, generalBlockX } = VILLAGE_LAYOUT.triggers;
 
@@ -418,10 +398,10 @@ export class Escena1Scene extends Phaser.Scene {
   }
 
   // ==========================================================================
-  // HITO 1.1: TRIGGERS EN MOVIMIENTO (NO PAUSAN EL JUEGO)
+  // HITO 1.1: ENTREGA EN FAMILIA (CON FOCO DE LECTURA)
   // ==========================================================================
 
-  runFamilyHandoffTrigger() {
+  async runFamilyHandoffTrigger() {
     // El rótulo de capítulo cede su lugar a la narrativa
     if (this.chapterBanner?.active) {
       const banner = this.chapterBanner;
@@ -471,49 +451,53 @@ export class Escena1Scene extends Phaser.Scene {
       onComplete: () => handoffSpear.destroy()
     });
 
-    // 2. Viñeta ilustrada del hito: se inserta sobre la jugabilidad sin detenerla
-    this.cinematic.showInset("hito1_1", "handoff", {
-      width: 480,
-      align: "right",
-      margin: 22,
-      caption: "La paz antes de la tormenta",
-      slideFrom: 90
-    });
+    // 2. Diálogo en el lugar: se congela al jugador y se encadenan tres beats
+    //    breves. ENTER los salta. El inset NO se muestra ahora para no competir
+    //    con la viñeta ni dejar bocadillos colgando al reanudar la marcha.
+    this.milestoneState.hito1_1Focus = true;
+    this.dialogue.dismiss();
+    await this.narrative.dismissAll();
 
-    // 3. Viñeta de la Esposa + bocadillos del Soldado y del niño. Los tiempos se
-    // calculan según la longitud de cada texto para que den tiempo a leerlos.
-    this.narrative.playSequence([
-      {
-        type: "vignette",
-        corner: "top-left",
-        speaker: "Esposa",
-        portraitKey: CINEMATIC_PORTRAITS.family,
-        text: "Tu turno en la muralla termina al anochecer. Los niños quieren escuchar otra vez cómo entrenas con la falange.",
-        delayAfter: 180
-      },
-      {
-        type: "bubble",
-        target: this.player,
-        offsetY: 78,
-        text: "Hoy no habrá historias de entrenamiento. Algún día tendrán historias de verdad que contar sobre su padre.",
-        delayAfter: 180
-      },
-      {
-        type: "bubble",
-        target: this.boySprite,
-        offsetY: 64,
-        text: "¿Otra vez la falange, padre? ¡Quiero ver cómo golpeas el escudo!",
-        delayAfter: 180
-      },
-      {
-        type: "vignette",
-        corner: "top-left",
-        variant: "thought",
-        speaker: "Soldado",
-        portraitKey: CINEMATIC_PORTRAITS.soldierThought,
-        text: "El pequeño escudo de madera rueda junto a sus pies. Algún día lo cambiaré por uno de verdad."
-      }
-    ]);
+    try {
+      await this.focus.play(
+        [
+          {
+            type: "vignette",
+            corner: "top-left",
+            speaker: "Esposa",
+            portraitKey: CINEMATIC_PORTRAITS.family,
+            text: "Tu turno en la muralla termina al anochecer. Los niños quieren oír otra vez cómo entrenas con la falange."
+          },
+          {
+            type: "bubble",
+            target: this.player,
+            offsetY: 78,
+            text: "Hoy no habrá historias de entrenamiento. Algún día tendrán historias de verdad que contar sobre su padre."
+          },
+          {
+            type: "bubble",
+            target: this.boySprite,
+            offsetY: 64,
+            text: "¿Otra vez la falange, padre? ¡Quiero ver cómo golpeas el escudo!"
+          }
+        ],
+        { drift: false, showLabel: false }
+      );
+    } finally {
+      this.milestoneState.hito1_1Focus = false;
+    }
+
+    // 3. La ilustración del hito entra solo cuando ya se camina de nuevo; el
+    //    sendero la retirará antes del pensamiento para no solapar capas.
+    if (!this.milestoneState.sceneCompleted) {
+      this.cinematic.showInset("hito1_1", "handoff", {
+        width: 480,
+        align: "right",
+        margin: 22,
+        caption: "La paz antes de la tormenta",
+        slideFrom: 90
+      });
+    }
   }
 
   runPathThoughtTrigger() {
@@ -525,7 +509,7 @@ export class Escena1Scene extends Phaser.Scene {
       variant: "thought",
       speaker: "Soldado",
       portraitKey: CINEMATIC_PORTRAITS.soldierThought,
-      text: "Un guardia de frontera... Mientras otros forjan leyendas con sus lanzas, mi única misión es mirar un horizonte vacío."
+      text: "Un guardia de frontera... Mientras otros forjan leyendas, mi único horizonte es el pequeño escudo de madera que rodó junto a sus pies."
     });
   }
 
@@ -776,31 +760,28 @@ export class Escena1Scene extends Phaser.Scene {
     this.playClosingMarchSequence();
   }
 
-  /** Dos viñetas en esquinas opuestas que conectan la marcha con el Hito 2.1. */
+  /** Dos viñetas en esquinas opuestas, una después de la otra, sin solaparse. */
   async showBridgeVignettes() {
-    const first = this.narrative.showVignette({
-      corner: "top-left",
-      variant: "sepia",
-      speaker: "Recuerdo",
-      portraitKey: CINEMATIC_PORTRAITS.generalSepia,
-      text: "«Tu puesto está aquí, soldado. Alguien debe sostener el escudo...»",
-      depth: 150
-    });
-
-    let second = null;
-    this.time.delayedCall(900, () => {
-      second = this.narrative.showVignette({
+    await this.narrative.playSequence([
+      {
+        type: "vignette",
+        corner: "top-left",
+        variant: "sepia",
+        speaker: "Recuerdo",
+        portraitKey: CINEMATIC_PORTRAITS.generalSepia,
+        text: "«Tu puesto está aquí, soldado. Alguien debe sostener el escudo...»",
+        depth: 150
+      },
+      {
+        type: "vignette",
         corner: "top-right",
         variant: "thought",
         speaker: "Soldado",
         portraitKey: CINEMATIC_PORTRAITS.soldierThought,
         text: "Los tambores crecen. Detrás, el pueblo cree que volveremos al anochecer.",
         depth: 150
-      });
-    });
-
-    await first;
-    if (second) await second;
+      }
+    ]);
   }
 
   playClosingMarchSequence() {

@@ -8,6 +8,8 @@ publica) y genera copias optimizadas para el runtime en
   * Plates cinematográficos (ilustraciones de hito) a 1920 px de ancho.
   * Retratos cuadrados de personaje (recorte de rostro + grado de color) a 512 px.
   * Hojas de sprites de los GIF animados (Phaser no reproduce GIF en canvas).
+  * Tres capas WebP por escena para el parallax (far / mid / near), recortadas
+    de una sola ilustración por escena.
 
 Los originales nunca se modifican: siguen siendo la fuente de verdad.
 
@@ -16,16 +18,67 @@ Uso:
     python tools/prepare_cinematics.py --only plates
     python tools/prepare_cinematics.py --only portraits
     python tools/prepare_cinematics.py --only gifs
+    python tools/prepare_cinematics.py --only backgrounds
 """
 
 import argparse
 import os
 
-from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+try:
+    from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
+except ImportError:
+    # Pillow hace falta para plates, retratos, hojas de GIF y fondos en capas.
+    Image = ImageDraw = ImageEnhance = ImageFilter = ImageOps = None
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ART_SOURCE = os.path.join(ROOT, "art-source")
 OUT_DIR = os.path.join(ROOT, "mi-primer-juego", "assets", "cine")
+BACKGROUND_SOURCE = os.path.join(ART_SOURCE, "Fondos")
+BACKGROUND_OUT = os.path.join(ROOT, "mi-primer-juego", "assets", "backgrounds")
+BACKGROUND_SIZE = (1344, 756)
+
+# Cada escena parte de una ilustración 2688x1512 con tres franjas apiladas y
+# separadas por un filete gris. La fuente se reduce a 1344x756 (escala 1:2) y
+# cada franja conserva TODO su ancho: se coloca en su porción vertical de la
+# pantalla y solo se funde con la vecina en una franja corta de solape.
+# Esto evita el recorte horizontal de `ImageOps.fit` y mantiene la composición
+# original intacta mientras las tres capas se desplazan a velocidades distintas.
+BACKGROUND_OVERLAP = 24  # píxeles de fundido cruzado entre capas contiguas
+BACKGROUND_EDGE_FADE = 48  # fundido horizontal en los bordes de mid/near
+BACKGROUND_WASH = {
+    "village": (196, 132, 66, 0.07),
+    "gorge": (96, 110, 118, 0.08),
+    "ashes": (214, 120, 64, 0.08)
+}
+BACKGROUND_SOURCES = {
+    "Escena 1": {
+        "source": "Fondo_Escena1/Escena1.jpeg",
+        "wash": BACKGROUND_WASH["village"],
+        "bands": [
+            {"name": "village_far.webp", "crop": (0, 0, 2688, 504)},
+            {"name": "village_mid.webp", "crop": (0, 557, 2688, 1009)},
+            {"name": "village_near.webp", "crop": (0, 1141, 2688, 1512)},
+        ],
+    },
+    "Escena 2": {
+        "source": "Fondo_Escena2/Escena2.jpeg",
+        "wash": BACKGROUND_WASH["gorge"],
+        "bands": [
+            {"name": "gorge_far.webp", "crop": (0, 79, 2688, 505)},
+            {"name": "gorge_mid.webp", "crop": (0, 543, 2688, 969)},
+            {"name": "gorge_near.webp", "crop": (0, 1073, 2688, 1432)},
+        ],
+    },
+    "Escena 3": {
+        "source": "Fondo_Escena3/Escena3.jpeg",
+        "wash": BACKGROUND_WASH["ashes"],
+        "bands": [
+            {"name": "ashes_far.webp", "crop": (0, 0, 2688, 503)},
+            {"name": "ashes_mid.webp", "crop": (0, 505, 2688, 1004)},
+            {"name": "ashes_near.webp", "crop": (0, 1056, 2688, 1512)},
+        ],
+    },
+}
 
 PLATE_WIDTH = 1920
 PLATE_QUALITY = 82
@@ -105,9 +158,162 @@ def apply_grade(image, grade_name):
 
 def ensure_out_dir():
     os.makedirs(OUT_DIR, exist_ok=True)
+    os.makedirs(BACKGROUND_OUT, exist_ok=True)
+
+
+def build_backgrounds():
+
+    """Divide cada tríptico en tres capas contiguas, sin recortar el panorama.
+
+    La ilustración original se reduce primero a 1344x756. Después cada franja
+    conserva su ancho completo y se coloca en su porción vertical de la pantalla;
+    la altura se ajusta solo lo necesario para cubrir los 756 px. La capa lejana
+    es opaca en su franja, la media se funde al entrar y al salir, y la cercana
+    se funde al entrar y queda opaca hasta abajo. El resultado es un único
+    encuadre repartido en tres planos que el runtime desplaza a distintas
+    velocidades.
+    """
+    if Image is None:
+        print("  ! Pillow no disponible: se omiten los fondos")
+        return
+
+    out_width, out_height = BACKGROUND_SIZE
+    overlap = BACKGROUND_OVERLAP
+
+    def ramp(distance):
+        if distance >= overlap:
+            return 255
+        return int(255 * max(0, distance) / overlap)
+
+    for scene_name, definition in BACKGROUND_SOURCES.items():
+        source = os.path.join(BACKGROUND_SOURCE, definition["source"])
+        if not os.path.exists(source):
+            print(f"  ! falta {definition['source']}")
+            continue
+
+        print(f"{scene_name}:")
+        with Image.open(source) as original:
+            # Escala 1:2 del tríptico completo: conserva Todo el ancho y el
+            # orden de las tres franjas, sin recortes laterales.
+            full = original.convert("RGB").resize(BACKGROUND_SIZE, Image.Resampling.LANCZOS)
+            bands = []
+            for spec in definition["bands"]:
+                x0, y0, x1, y1 = spec["crop"]
+                bands.append(full.crop((x0 // 2, y0 // 2, x1 // 2, y1 // 2)))
+
+            # Reparte 756 px + 2 solapes entre las tres franjas según su altura
+            # natural, para estirarlas lo menos posible.
+            heights = [band.height for band in bands]
+            total_height = sum(heights)
+            targets = [
+                round(height / total_height * (out_height + 2 * overlap))
+                for height in heights
+            ]
+
+            cursor = 0
+            slices = []
+            for index, target_height in enumerate(targets):
+                if index == 0:
+                    top, bottom = 0, target_height
+                elif index == len(targets) - 1:
+                    top, bottom = out_height - target_height, out_height
+                else:
+                    top = cursor - overlap
+                    bottom = top + target_height
+                slices.append((top, bottom))
+                cursor = bottom
+
+            for index, (spec, band) in enumerate(zip(definition["bands"], bands)):
+                top, bottom = slices[index]
+                height = bottom - top
+
+                if index == 0:
+                    # El plano lejano es el telón: cubre TODA la pantalla para
+                    # que los recortes de las otras dos capas nunca dejen ver
+                    # el color del canvas. Se estira solo en vertical.
+                    backdrop = band.resize(BACKGROUND_SIZE, Image.Resampling.LANCZOS)
+                    canvas = backdrop.convert("RGBA")
+                    destination = os.path.join(BACKGROUND_OUT, spec["name"])
+                    canvas.save(destination, format="WEBP", quality=88, method=6)
+                    size_kb = os.path.getsize(destination) / 1024
+                    print(
+                        f"  fondo  {spec['name']:18s} {out_width}x{out_height} "
+                        f"opaco  {size_kb:5.0f} KB"
+                    )
+                    continue
+
+                # La clave de transparencia se calcula sobre el arte original:
+                # el velo atmosférico se aplica después para no desplazar el gris.
+                key_source = band.resize((out_width, height), Image.Resampling.LANCZOS)
+                rgb = key_source
+
+                # Velo cálido/frío solo en el plano medio, como atmósfera.
+                if index == 1 and definition.get("wash"):
+                    color, alpha = definition["wash"][:3], definition["wash"][3]
+                    rgb = Image.blend(rgb, Image.new("RGB", rgb.size, color), alpha)
+
+                canvas = Image.new("RGBA", BACKGROUND_SIZE, (0, 0, 0, 0))
+                canvas.paste(rgb.convert("RGBA"), (0, top))
+
+                mask = Image.new("L", BACKGROUND_SIZE, 0)
+                # El tríptico usa un gris plano como "fondo recortable" detrás
+                # de casas y delante del suelo. Se detecta el gris dominante
+                # de la franja (varía entre escenas: 123 / 133 / 152) y se
+                # elimina del canal alfa para que el telón se vea a través,
+                # sin franjas grises ni muestreos en zona de arte.
+                small = key_source.resize(
+                    (max(1, out_width // 10), max(1, height // 10)),
+                    Image.Resampling.BOX
+                )
+                counts = {}
+                for r, g, b in small.getdata():
+                    if max(r, g, b) - min(r, g, b) <= 6:
+                        value = (r + g + b) // 3
+                        counts[value] = counts.get(value, 0) + 1
+                matte = max(counts, key=counts.get) if counts else 133
+                source_pixels = key_source.load()
+                mask_pixels = mask.load()
+                for y in range(top, bottom):
+                    if index == len(bands) - 1:
+                        vertical = ramp(y - top)
+                    else:
+                        vertical = min(ramp(y - top), ramp(bottom - y - 1))
+                    for x in range(out_width):
+                        # Fundido horizontal: las copias contiguas se solapan
+                        # 2 * EDGE_FADE y el empalme espejo deja de ser una línea.
+                        horizontal = min(
+                            255,
+                            int(255 * min(x, out_width - 1 - x) / BACKGROUND_EDGE_FADE)
+                        )
+                        r, g, b = source_pixels[x, y - top]
+                        chroma = max(r, g, b) - min(r, g, b)
+                        distance = max(chroma, abs((r + g + b) / 3 - matte) * 2)
+                        if distance <= 10:
+                            key = 0
+                        elif distance >= 18:
+                            key = 255
+                        else:
+                            key = int((distance - 10) * 255 / 8)
+                        mask_pixels[x, y] = min(vertical, horizontal, key)
+                # Limpia el grano JPEG suelto dentro del matte y los poros
+                # aislados en el arte, sin suavizar los bordes de las franjas.
+                mask = mask.filter(ImageFilter.MedianFilter(size=3))
+                canvas.putalpha(mask)
+
+                destination = os.path.join(BACKGROUND_OUT, spec["name"])
+                canvas.save(destination, format="WEBP", quality=88, method=6)
+                size_kb = os.path.getsize(destination) / 1024
+                print(
+                    f"  fondo  {spec['name']:18s} {out_width}x{out_height}  "
+                    f"y={top:3d}..{bottom:3d}  {size_kb:5.0f} KB"
+                )
 
 
 def build_plates():
+    if Image is None:
+        print("  ! Pillow no disponible: se omiten los plates")
+        return
+
     for relative_path, key in PLATES:
         source = os.path.join(ART_SOURCE, relative_path)
         if not os.path.exists(source):
@@ -126,6 +332,10 @@ def build_plates():
 
 
 def build_portraits():
+    if Image is None:
+        print("  ! Pillow no disponible: se omiten los retratos")
+        return
+
     for relative_path, key, cx, cy, side, grade in PORTRAITS:
         source = os.path.join(ART_SOURCE, relative_path)
         if not os.path.exists(source):
@@ -152,6 +362,10 @@ def build_portraits():
 
 
 def build_gif_sheets():
+    if Image is None:
+        print("  ! Pillow no disponible: se omiten las hojas de GIF")
+        return
+
     for relative_path, key, frame_width, frame_height, cols, rows in GIF_SHEETS:
         source = os.path.join(ART_SOURCE, relative_path)
         if not os.path.exists(source):
@@ -184,7 +398,11 @@ def build_gif_sheets():
 
 def main():
     parser = argparse.ArgumentParser(description="Genera los recursos cinematográficos optimizados.")
-    parser.add_argument("--only", choices=["plates", "portraits", "gifs"], help="Genera solo un grupo de recursos.")
+    parser.add_argument(
+        "--only",
+        choices=["plates", "portraits", "gifs", "backgrounds"],
+        help="Genera solo un grupo de recursos."
+    )
     arguments = parser.parse_args()
 
     ensure_out_dir()
@@ -201,6 +419,10 @@ def main():
     if arguments.only in (None, "gifs"):
         print("Hojas de sprites animadas:")
         build_gif_sheets()
+
+    if arguments.only in (None, "backgrounds"):
+        print("Fondos en capas de la Escena 1:")
+        build_backgrounds()
 
     print("Listo.")
 

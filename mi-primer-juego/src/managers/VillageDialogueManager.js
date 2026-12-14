@@ -227,7 +227,11 @@ export class VillageDialogueManager {
 
   update(playerX) {
     if (this.active) return;
-    if (this.scene.milestoneState?.hito1_2Started || this.scene.milestoneState?.hito1_3Started) {
+    if (
+      this.scene.milestoneState?.hito1_1Focus ||
+      this.scene.milestoneState?.hito1_2Started ||
+      this.scene.milestoneState?.hito1_3Started
+    ) {
       this.prompt.setVisible(false);
       return;
     }
@@ -244,7 +248,13 @@ export class VillageDialogueManager {
   /** @returns {boolean} true si se inició una conversación. */
   tryInteract(playerX) {
     const flags = this.scene.milestoneState ?? {};
-    if (this.active || flags.hito1_2Started || flags.hito1_3Started || flags.sceneCompleted) return false;
+    if (
+      this.active ||
+      flags.hito1_1Focus ||
+      flags.hito1_2Started ||
+      flags.hito1_3Started ||
+      flags.sceneCompleted
+    ) return false;
 
     const npc = this.findNearest(playerX);
     if (!npc) return false;
@@ -267,8 +277,7 @@ export class VillageDialogueManager {
       text: line.text,
       target: line.target === "player" ? this.scene.player : npc.sprite,
       offsetY: line.offsetY ?? 78,
-      depth: DIALOGUE_DEPTH,
-      delayAfter: 240
+      depth: DIALOGUE_DEPTH
     }));
 
     try {
